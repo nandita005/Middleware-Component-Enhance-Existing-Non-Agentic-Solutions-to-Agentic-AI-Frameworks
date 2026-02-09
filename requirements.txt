@@ -1,0 +1,8 @@
+flask
+flask-cors
+PyPDF2
+python-dotenv
+requests
+google-generativeai
+weaviate-client
+psycopg2-binary
