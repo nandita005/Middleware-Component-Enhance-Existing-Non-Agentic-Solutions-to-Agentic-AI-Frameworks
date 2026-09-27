@@ -1,19 +1,19 @@
-import google.generativeai as genai
-import os
-from dotenv import load_dotenv
+"""Stage 1 - Parsing agent.
 
-load_dotenv()
-genai.configure(api_key=os.getenv('GEMINI_API_KEY'))
-model = genai.GenerativeModel('gemini-2.5-flash')
+Extracts high level metadata about the uploaded (non-agentic) system documents.
+All LLM calls go through utils.llm_provider, never a provider SDK directly.
+"""
+
+from utils import llm_provider
+
 
 def parse_documents(documents):
-    """Parse uploaded documents using Gemini AI"""
-    
     combined_content = "\n\n---\n\n".join([
-        f"File: {doc['name']}\nContent: {doc['content'][:3000]}"
+        f"File: {doc.get('name', 'document')}\n"
+        f"Content: {str(doc.get('content', ''))[:3000]}"
         for doc in documents
     ])
-    
+
     prompt = f"""Analyze these business documents and extract key information:
 
 {combined_content}
@@ -27,23 +27,21 @@ Return ONLY valid JSON (no markdown, no code blocks) with this exact structure:
   "primary_domain": "domain name",
   "summary": "brief summary"
 }}"""
-    
-    try:
-        response = model.generate_content(prompt)
-        text = response.text.strip()
-        
-        # Clean markdown if present
-        text = text.replace('```json', '').replace('```', '').strip()
-        
-        import json
-        return json.loads(text)
-    except Exception as e:
-        print(f"Parsing error: {e}")
-        return {
-            "document_count": len(documents),
-            "document_types": ["Unknown"],
-            "total_processes": 0,
-            "key_entities": [],
-            "primary_domain": "Business Process",
-            "summary": f"Parsed {len(documents)} documents"
-        }
+
+    data = llm_provider.generate_json_object(prompt)
+
+    return {
+        "document_count": data.get("document_count", len(documents)),
+        "document_types": data.get("document_types") or [],
+        "total_processes": data.get("total_processes", 0),
+        "key_entities": data.get("key_entities") or [],
+        "primary_domain": data.get("primary_domain") or "Business Process",
+        "summary": data.get("summary") or "",
+        "documents_analyzed": [
+            {
+                "name": doc.get("name", "document"),
+                "characters": len(str(doc.get("content", ""))),
+            }
+            for doc in documents
+        ],
+    }

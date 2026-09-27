@@ -1,0 +1,2 @@
+# Archived legacy code (archive/) is preserved as-is and not linted.
+extend-exclude = ["archive"]

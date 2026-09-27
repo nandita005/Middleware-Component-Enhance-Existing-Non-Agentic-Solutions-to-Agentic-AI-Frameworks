@@ -1,22 +1,26 @@
-import google.generativeai as genai
-import os
-from dotenv import load_dotenv
+"""Stage 2 - Knowledge / content analysis agent.
 
-load_dotenv()
-genai.configure(api_key=os.getenv('GEMINI_API_KEY'))
-model = genai.GenerativeModel('gemini-2.5-flash')
+Analyzes the parsed documents for processes, inefficiencies, bottlenecks,
+automation opportunities and decision patterns. Provider independent.
+"""
+
+from utils import llm_provider
+
 
 def analyze_content(documents):
-    """Analyze document content using Gemini AI"""
-    
     combined_content = "\n\n---\n\n".join([
-        f"File: {doc['name']}\nContent: {doc['content'][:3000]}"
+        f"File: {doc.get('name', 'document')}\n"
+        f"Content: {str(doc.get('content', ''))[:3000]}"
         for doc in documents
     ])
-    
+
     prompt = f"""You are an expert business process analyst. Analyze these documents:
 
 {combined_content}
+
+Base every statement on the document text above. Do not invent numbers that the
+documents do not support. Use qualitative values (high/medium/low) instead of
+unsupported percentages.
 
 Return ONLY valid JSON (no markdown) with this structure:
 {{
@@ -30,25 +34,11 @@ Return ONLY valid JSON (no markdown) with this structure:
     {{"location": "where", "cause": "why", "delay_time": "time"}}
   ],
   "automation_opportunities": [
-    {{"task": "task", "automation_potential": "percentage", "complexity": "easy/medium/hard"}}
+    {{"task": "task", "automation_potential": "high/medium/low", "complexity": "easy/medium/hard"}}
   ],
   "decision_patterns": [
     {{"decision_type": "type", "current_method": "method", "rules": "rules"}}
   ]
 }}"""
-    
-    try:
-        response = model.generate_content(prompt)
-        text = response.text.strip().replace('```json', '').replace('```', '').strip()
-        
-        import json
-        return json.loads(text)
-    except Exception as e:
-        print(f"Analysis error: {e}")
-        return {
-            "processes": [],
-            "inefficiencies": [],
-            "bottlenecks": [],
-            "automation_opportunities": [],
-            "decision_patterns": []
-        }
+
+    return llm_provider.generate_json_object(prompt)

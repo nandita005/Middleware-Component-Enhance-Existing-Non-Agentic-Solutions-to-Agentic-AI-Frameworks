@@ -1,19 +1,20 @@
-import google.generativeai as genai
-import os
-import json
-from dotenv import load_dotenv
+"""Stage 6 - Transformation roadmap agent.
 
-load_dotenv()
-genai.configure(api_key=os.getenv('GEMINI_API_KEY'))
-model = genai.GenerativeModel('gemini-2.5-flash')
+Produces a phased implementation roadmap for the proposed agentic system.
+ROI figures are model-generated projections, not financial forecasts.
+Provider independent.
+"""
+
+import json
+
+from utils import llm_provider
+
 
 def generate_roadmap(framework, simulation):
-    """Generate implementation roadmap using Gemini AI"""
-    
     prompt = f"""Create an implementation roadmap for this AI agent system:
 
-Framework: {json.dumps(framework, indent=2)}
-Simulation: {json.dumps(simulation, indent=2)}
+Framework: {json.dumps(framework, indent=2, default=str)}
+Scenario estimate: {json.dumps(simulation, indent=2, default=str)}
 
 Return ONLY valid JSON (no markdown):
 {{
@@ -38,31 +39,33 @@ Return ONLY valid JSON (no markdown):
       "mitigation": "how to mitigate"
     }}
   ],
-  "roi": {{
+  "projected_roi": {{
     "initial_investment": "120",
     "annual_savings": "450",
     "breakeven_months": "3.2",
-    "three_year_roi": "875"
+    "three_year_roi": "875",
+    "basis": "model-generated estimate; not a financial forecast"
   }},
   "timeline": "16 weeks",
   "success_criteria": ["criteria1", "criteria2"]
 }}"""
-    
-    try:
-        response = model.generate_content(prompt)
-        text = response.text.strip().replace('```json', '').replace('```', '').strip()
-        return json.loads(text)
-    except Exception as e:
-        print(f"Roadmap generation error: {e}")
-        return {
-            "phases": [],
-            "risks": [],
-            "roi": {
-                "initial_investment": "0",
-                "annual_savings": "0",
-                "breakeven_months": "0",
-                "three_year_roi": "0"
-            },
-            "timeline": "Unknown",
-            "success_criteria": []
-        }
+
+    data = llm_provider.generate_json_object(prompt)
+
+    roi = data.get("projected_roi") or data.get("roi") or {}
+    return {
+        "phases": data.get("phases") or [],
+        "risks": data.get("risks") or [],
+        "projected_roi": {
+            "initial_investment": roi.get("initial_investment", "not estimable"),
+            "annual_savings": roi.get("annual_savings", "not estimable"),
+            "breakeven_months": roi.get("breakeven_months", "not estimable"),
+            "three_year_roi": roi.get("three_year_roi", "not estimable"),
+            "basis": roi.get(
+                "basis",
+                "model-generated estimate; not a financial forecast",
+            ),
+        },
+        "timeline": data.get("timeline") or "Unknown",
+        "success_criteria": data.get("success_criteria") or [],
+    }
