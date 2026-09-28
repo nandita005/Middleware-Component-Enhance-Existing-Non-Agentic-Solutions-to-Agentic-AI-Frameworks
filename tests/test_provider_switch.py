@@ -49,7 +49,7 @@ def test_pipeline_runs_on_gemini(client, sample_document, monkeypatch):
     captured = _install_transport(monkeypatch, "gemini")
 
     response = client.post("/api/transform", json={"documents": [sample_document]})
-    payload = json.loads(response.data.decode("utf-8"))
+    payload = response.json()
 
     assert response.status_code == 200
     assert payload["success"] is True
@@ -67,7 +67,7 @@ def test_pipeline_runs_on_openrouter_without_agent_changes(
     captured = _install_transport(monkeypatch, "openrouter")
 
     response = client.post("/api/transform", json={"documents": [sample_document]})
-    payload = json.loads(response.data.decode("utf-8"))
+    payload = response.json()
 
     assert response.status_code == 200
     assert payload["success"] is True

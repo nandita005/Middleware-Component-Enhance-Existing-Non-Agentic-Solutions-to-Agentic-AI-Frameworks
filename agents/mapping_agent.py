@@ -9,14 +9,16 @@ Provider independent.
 import json
 
 from utils import llm_provider
+from utils.rag import context_block
 
 
-def map_to_framework(patterns, analysis):
+def map_to_framework(patterns, analysis, retrieved_context=""):
     prompt = f"""Design an AI agent system for this workflow.
 
 Patterns: {json.dumps(patterns, indent=2, default=str)}
 Analysis: {json.dumps(analysis, indent=2, default=str)}
-
+Retrieved context (may be empty):
+{context_block(retrieved_context)}
 Return ONLY valid JSON (no markdown):
 {{
   "agents": [

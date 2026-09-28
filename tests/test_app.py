@@ -1,11 +1,10 @@
-import io
 import json
 
 from helpers import make_pdf
 
 
 def _json(response):
-    return json.loads(response.data.decode("utf-8"))
+    return response.json()
 
 
 # ---------------------------------------------------------------------------
@@ -21,8 +20,11 @@ def test_health_endpoint(client, monkeypatch):
     assert payload["status"] == "healthy"
     assert payload["service"] == "agentic-transformation-middleware"
     assert payload["llm_provider"] == "gemini"
+    assert payload["framework"] == "fastapi"
     assert payload["version"]
-    assert "test-key-not-real" not in response.data.decode()
+    assert payload["vector_store"]["configured"] is False
+    assert payload["database"]["configured"] is False
+    assert "test-key-not-real" not in response.text
 
 
 # ---------------------------------------------------------------------------
@@ -30,21 +32,20 @@ def test_health_endpoint(client, monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_upload_text_file(client):
-    data = {"files": (io.BytesIO(b"Manual order workflow"), "workflow.txt")}
-    response = client.post("/api/documents/upload", data=data,
-                           content_type="multipart/form-data")
+    files = {"files": ("workflow.txt", b"Manual order workflow", "text/plain")}
+    response = client.post("/api/documents/upload", files=files)
     payload = _json(response)
 
     assert response.status_code == 200
     assert payload["success"] is True
     assert payload["document_count"] == 1
     assert payload["documents"][0]["content"].startswith("Manual order")
+    assert payload["rag"]["degraded"] is True
 
 
 def test_upload_pdf(client):
-    data = {"files": (io.BytesIO(make_pdf("Order intake SOP")), "sop.pdf")}
-    response = client.post("/api/documents/upload", data=data,
-                           content_type="multipart/form-data")
+    files = {"files": ("sop.pdf", make_pdf("Order intake SOP"), "application/pdf")}
+    response = client.post("/api/documents/upload", files=files)
     payload = _json(response)
 
     assert response.status_code == 200
@@ -52,8 +53,7 @@ def test_upload_pdf(client):
 
 
 def test_upload_missing_file(client):
-    response = client.post("/api/documents/upload", data={},
-                           content_type="multipart/form-data")
+    response = client.post("/api/documents/upload", data={})
     payload = _json(response)
 
     assert response.status_code == 400
@@ -62,9 +62,8 @@ def test_upload_missing_file(client):
 
 
 def test_upload_unsupported_format(client):
-    data = {"files": (io.BytesIO(b"\x89PNG"), "image.png")}
-    response = client.post("/api/documents/upload", data=data,
-                           content_type="multipart/form-data")
+    files = {"files": ("image.png", b"\x89PNG", "image/png")}
+    response = client.post("/api/documents/upload", files=files)
     payload = _json(response)
 
     assert response.status_code == 415
@@ -72,9 +71,8 @@ def test_upload_unsupported_format(client):
 
 
 def test_upload_invalid_pdf(client):
-    data = {"files": (io.BytesIO(b"this is not a pdf"), "broken.pdf")}
-    response = client.post("/api/documents/upload", data=data,
-                           content_type="multipart/form-data")
+    files = {"files": ("broken.pdf", b"this is not a pdf", "application/pdf")}
+    response = client.post("/api/documents/upload", files=files)
     payload = _json(response)
 
     assert response.status_code == 422
@@ -82,9 +80,8 @@ def test_upload_invalid_pdf(client):
 
 
 def test_upload_empty_file(client):
-    data = {"files": (io.BytesIO(b""), "empty.txt")}
-    response = client.post("/api/documents/upload", data=data,
-                           content_type="multipart/form-data")
+    files = {"files": ("empty.txt", b"", "text/plain")}
+    response = client.post("/api/documents/upload", files=files)
     payload = _json(response)
 
     assert response.status_code == 400
@@ -112,8 +109,11 @@ def test_transform_rejects_empty_document_content(client):
 
 
 def test_transform_rejects_malformed_body(client):
-    response = client.post("/api/transform", data="{not json",
-                           content_type="application/json")
+    response = client.post(
+        "/api/transform",
+        content="{not json",
+        headers={"content-type": "application/json"},
+    )
     payload = _json(response)
 
     assert response.status_code == 400
@@ -165,9 +165,11 @@ def test_transform_pipeline_end_to_end(client, sample_document):
     data = payload["data"]
     assert payload["success"] is True
     assert payload["provider"]["provider"] == "gemini"
+    assert payload["project_id"]
+    assert payload["rag"]["status"] == "unavailable"
 
     for key in ("parse", "analysis", "patterns", "framework", "simulation",
-                "roadmap", "report"):
+                "roadmap", "report", "digital_twin"):
         assert key in data, f"missing pipeline stage: {key}"
 
     assert data["parse"]["primary_domain"] == "Order to Cash"
@@ -178,6 +180,13 @@ def test_transform_pipeline_end_to_end(client, sample_document):
     assert data["roadmap"]["phases"], "no roadmap phases"
     assert len(data["report"]["sections"]) == 13
     assert data["report"]["executive_summary"]["text"]
+
+    twin = data["digital_twin"]
+    assert twin["label"] == "simulated"
+    assert twin["comparison"]["baseline"]["label"] == "simulated"
+    assert twin["comparison"]["agentic"]["label"] == "simulated"
+    assert twin["comparison"]["deltas"]
+    assert data["report"]["sections"][9]["content"]["digital_twin_simulation"]
 
     # projections must be labelled, never presented as measurements
     report_text = json.dumps(payload)
@@ -193,9 +202,8 @@ def test_transform_pipeline_end_to_end(client, sample_document):
 
 
 def test_transform_accepts_pdf_upload(client):
-    data = {"files": (io.BytesIO(make_pdf("Order intake SOP")), "sop.pdf")}
-    response = client.post("/api/transform", data=data,
-                           content_type="multipart/form-data")
+    files = {"files": ("sop.pdf", make_pdf("Order intake SOP"), "application/pdf")}
+    response = client.post("/api/transform", files=files)
     payload = _json(response)
 
     assert response.status_code == 200
@@ -224,7 +232,7 @@ def test_provider_failure_returns_structured_error(client, sample_document,
     assert payload["success"] is False
     assert payload["stage"] == "parsing"
     assert "GEMINI_API_KEY" in payload["error"]
-    assert "test-key-not-real" not in response.data.decode()
+    assert "test-key-not-real" not in response.text
 
 
 def test_report_endpoint_generates_html(client, sample_document):

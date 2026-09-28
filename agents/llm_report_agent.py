@@ -10,6 +10,7 @@ import json
 from datetime import datetime, timezone
 
 from utils import llm_provider
+from utils.rag import context_block
 
 ACTUAL = "actual_input_analysis"
 PROPOSAL = "llm_generated_proposal"
@@ -20,7 +21,8 @@ PROJECTION = "llm_generated_projection"
 # Section report (legacy endpoint kept: POST /api/report)
 # ---------------------------------------------------------------------------
 
-def generate_llm_report(report_type: str, payload: dict) -> str:
+def generate_llm_report(report_type: str, payload: dict,
+                        retrieved_context: str = "") -> str:
     """Return HTML for a single report section, derived from ``payload``."""
     if not payload:
         raise ValueError("payload is required to generate a report section")
@@ -33,6 +35,8 @@ SECTION TYPE: {report_type}
 PIPELINE DATA:
 {json.dumps(payload, indent=2, default=str)}
 
+Retrieved context (may be empty):
+{context_block(retrieved_context)}
 RULES:
 - Return clean HTML only: no markdown, no code fences.
 - Use headings, lists or tables.
@@ -47,16 +51,19 @@ RULES:
 # Executive summary (LLM narrative over real stage outputs)
 # ---------------------------------------------------------------------------
 
-def _executive_summary(results: dict) -> str:
+def _executive_summary(results: dict, retrieved_context: str = "") -> str:
     prompt = f"""Write a concise executive summary (max 250 words, plain text,
 no markdown headers) for the transformation report below.
 
 PIPELINE OUTPUTS:
 {json.dumps(results, indent=2, default=str)}
 
+Retrieved context (may be empty):
+{context_block(retrieved_context)}
 Rules:
 - Describe what the documents actually contain and what was analyzed.
 - Clearly separate observed facts from projected, model-generated estimates.
+- Treat digital-twin figures as simulated outputs, never as measured results.
 - Do not invent measurements, benchmarks or percentages that are not present."""
 
     return llm_provider.generate_text(prompt).strip()
@@ -73,6 +80,7 @@ def _build_sections(results: dict) -> list:
     framework = results.get("framework") or {}
     simulation = results.get("simulation") or {}
     roadmap = results.get("roadmap") or {}
+    digital_twin = results.get("digital_twin") or {}
 
     agents = framework.get("agents") or []
     responsibilities = [
@@ -167,6 +175,9 @@ def _build_sections(results: dict) -> list:
                 "scenario": simulation.get("scenario") or {},
                 "limitations": simulation.get("limitations") or [],
                 "disclaimer": simulation.get("estimate_disclaimer"),
+                "digital_twin_simulation": digital_twin.get("comparison") or {},
+                "digital_twin_label": digital_twin.get("label") or "simulated",
+                "digital_twin_note": digital_twin.get("note") or "",
             },
         },
         {
@@ -256,11 +267,11 @@ def _content_to_html_inline(value) -> str:
 # Public entry point
 # ---------------------------------------------------------------------------
 
-def generate_final_report(results: dict) -> dict:
+def generate_final_report(results: dict, retrieved_context: str = "") -> dict:
     """Assemble the full transformation report from real pipeline outputs."""
     parse = results.get("parse") or {}
     sections = _build_sections(results)
-    summary = _executive_summary(results)
+    summary = _executive_summary(results, retrieved_context)
 
     title = "Agentic Transformation Report"
     domain = parse.get("primary_domain")

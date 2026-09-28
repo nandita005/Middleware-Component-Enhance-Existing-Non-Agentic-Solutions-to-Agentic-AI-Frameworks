@@ -7,6 +7,7 @@ import AgentCards from "./components/AgentCards.jsx";
 import RoadmapTimeline from "./components/RoadmapTimeline.jsx";
 import ReportPanel from "./components/ReportPanel.jsx";
 import Dashboard from "./components/Dashboard.jsx";
+import DigitalTwin from "./components/DigitalTwin.jsx";
 import { fetchHealth, runPipeline, STAGES } from "./api.js";
 
 const NAV = [
@@ -15,6 +16,7 @@ const NAV = [
   { id: "pipeline", label: "Pipeline" },
   { id: "results", label: "Analysis Results" },
   { id: "agents", label: "Proposed Agents" },
+  { id: "twin", label: "Digital Twin" },
   { id: "roadmap", label: "Roadmap" },
   { id: "report", label: "Final Report" },
 ];
@@ -119,6 +121,8 @@ export default function App() {
         return <AnalysisResults results={results} />;
       case "agents":
         return <AgentCards results={results} />;
+      case "twin":
+        return <DigitalTwin results={results} hasResults={Boolean(results)} />;
       case "roadmap":
         return <RoadmapTimeline results={results} />;
       case "report":
@@ -160,6 +164,18 @@ export default function App() {
                 <span className="badge badge-ok">● {health.status}</span>
                 <span className="badge">{health.llm_provider || "no provider"}</span>
                 <span className="badge">{health.model}</span>
+                <span
+                  className={`badge ${health.rag === "ready" ? "badge-ok" : ""}`}
+                >
+                  rag: {health.rag || "unknown"}
+                </span>
+                <span
+                  className={`badge ${
+                    health.database?.connected ? "badge-ok" : ""
+                  }`}
+                >
+                  db: {health.database?.mode || "unknown"}
+                </span>
               </>
             )}
             {healthError && <span className="badge badge-err">backend offline</span>}

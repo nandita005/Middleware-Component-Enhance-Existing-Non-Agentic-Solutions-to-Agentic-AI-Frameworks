@@ -1,9 +1,15 @@
-flask
-flask-cors
+fastapi
+uvicorn
 PyPDF2
 python-dotenv
 requests
+pydantic
+python-multipart
+weaviate-client
+SQLAlchemy
 psycopg2-binary
 
 # tests
 pytest
+httpx
+ruff

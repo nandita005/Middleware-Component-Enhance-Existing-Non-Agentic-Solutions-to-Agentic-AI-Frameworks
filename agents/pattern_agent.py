@@ -8,12 +8,15 @@ not measured benchmarks. Provider independent.
 import json
 
 from utils import llm_provider
+from utils.rag import context_block
 
 
-def recognize_patterns(analysis):
+def recognize_patterns(analysis, retrieved_context=""):
     prompt = f"""Based on this workflow analysis:
 {json.dumps(analysis, indent=2, default=str)}
 
+Retrieved context (may be empty):
+{context_block(retrieved_context)}
 Identify workflow patterns. Return ONLY valid JSON (no markdown):
 {{
   "patterns": [

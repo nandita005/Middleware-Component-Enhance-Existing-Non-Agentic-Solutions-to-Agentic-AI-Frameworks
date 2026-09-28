@@ -8,14 +8,16 @@ NOT an experimentally measured benchmark. Provider independent.
 import json
 
 from utils import llm_provider
+from utils.rag import context_block
 
 
-def simulate_agents(framework, document_count):
+def simulate_agents(framework, document_count, retrieved_context=""):
     prompt = f"""Estimate the impact of this proposed AI agent system handling
 {document_count} document types:
 
 Framework: {json.dumps(framework, indent=2, default=str)}
-
+Retrieved context (may be empty):
+{context_block(retrieved_context)}
 This is a SCENARIO ESTIMATE, not a measurement. Return ONLY valid JSON (no markdown):
 {{
   "scenario": {{

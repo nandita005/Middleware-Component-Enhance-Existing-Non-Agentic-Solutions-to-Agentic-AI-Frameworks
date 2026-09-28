@@ -162,6 +162,22 @@ export async function runPipeline(file, { onStageUpdate } = {}) {
       documentCount,
     });
     data.simulation = res.data;
+
+    // Deterministic digital twin: baseline vs agentic graphs, simulated metrics.
+    const twin = await post("/api/digital-twin/create", {
+      analysis: data.analysis,
+      framework: data.framework,
+      parse: data.parse,
+      documents,
+    });
+    data.digital_twin = {
+      project_id: twin.project_id,
+      label: twin.label,
+      note: twin.note,
+      comparison: twin.simulation,
+      baseline_graph: twin.twin?.baseline,
+      agentic_graph: twin.twin?.agentic,
+    };
   });
 
   await stage(5, async () => {
@@ -183,6 +199,7 @@ export async function runPipeline(file, { onStageUpdate } = {}) {
         patterns: data.patterns,
         framework: data.framework,
         simulation: data.simulation,
+        digital_twin: data.digital_twin,
         roadmap: data.roadmap,
       },
     });
@@ -190,4 +207,19 @@ export async function runPipeline(file, { onStageUpdate } = {}) {
   });
 
   return { data };
+}
+
+/** POST /api/digital-twin/create - build baseline + agentic graphs. */
+export function createDigitalTwin(payload) {
+  return post("/api/digital-twin/create", payload);
+}
+
+/** POST /api/digital-twin/simulate - re-run the twin simulation. */
+export function simulateDigitalTwin(payload) {
+  return post("/api/digital-twin/simulate", payload);
+}
+
+/** GET /api/digital-twin/{project_id} - read a stored twin. */
+export function fetchDigitalTwin(projectId) {
+  return get(`/api/digital-twin/${projectId}`);
 }

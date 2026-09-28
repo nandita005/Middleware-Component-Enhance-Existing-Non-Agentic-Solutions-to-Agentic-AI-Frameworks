@@ -5,19 +5,22 @@ automation opportunities and decision patterns. Provider independent.
 """
 
 from utils import llm_provider
+from utils.rag import context_block
 
 
-def analyze_content(documents):
+def analyze_content(documents, retrieved_context=""):
     combined_content = "\n\n---\n\n".join([
         f"File: {doc.get('name', 'document')}\n"
         f"Content: {str(doc.get('content', ''))[:3000]}"
         for doc in documents
     ])
 
+    rag_block = context_block(retrieved_context)
+
     prompt = f"""You are an expert business process analyst. Analyze these documents:
 
 {combined_content}
-
+{rag_block}
 Base every statement on the document text above. Do not invent numbers that the
 documents do not support. Use qualitative values (high/medium/low) instead of
 unsupported percentages.

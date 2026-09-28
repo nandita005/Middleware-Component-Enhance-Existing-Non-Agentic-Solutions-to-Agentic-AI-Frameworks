@@ -1,150 +1,106 @@
 # admin_api.py
-"""Read-only admin endpoints for persisted reports (optional PostgreSQL)."""
+"""Read-only admin endpoints for persisted reports (local PostgreSQL).
+
+Included by ``app.py`` as an optional FastAPI router; every failure is turned
+into a structured, credential-free JSON error instead of a stack trace.
+"""
+
+from __future__ import annotations
 
 import logging
+from typing import Any
 
-import psycopg2.extras
-from flask import Blueprint, jsonify, request
+from fastapi import APIRouter, Query
+from fastapi.responses import JSONResponse
 
-from utils.db_postgres import database_configured, get_conn
+from utils.db_postgres import (
+    database_configured,
+    database_status,
+    get_project,
+    list_projects,
+    overview,
+)
 
-admin_bp = Blueprint("admin", __name__, url_prefix="/api/admin")
+admin_router = APIRouter(prefix="/api/admin", tags=["admin"])
 logger = logging.getLogger("admin_api")
 
 
-def _db_error(exc: Exception):
+def _db_error(exc: Exception, *, status: int = 503) -> JSONResponse:
     """Structured database error that never exposes credentials."""
     if not database_configured():
         message = (
-            "Database not configured. Set DATABASE_URL or NEON_DB_* variables "
-            "in .env to enable this endpoint."
+            "Database not configured. Set "
+            "DATABASE_URL=postgresql://postgres:password@localhost:5432/"
+            "middleware_db in .env to enable this endpoint."
         )
     else:
         message = "Database query failed. See server logs for details."
     logger.exception("Admin database error: %s", exc)
-    return jsonify({"success": False, "error": message, "stage": "database"}), 503
+    return JSONResponse(
+        status_code=status,
+        content={"success": False, "error": message, "stage": "database"},
+    )
 
 
-def _row_to_dict(row):
-    return dict(row)
+def _not_found(message: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=404,
+        content={"success": False, "error": message, "stage": "database"},
+    )
 
 
-@admin_bp.route("/projects", methods=["GET"])
-def list_projects():
+@admin_router.get("/status")
+def admin_status() -> dict[str, Any]:
+    """GET /api/admin/status - connectivity of the persistence layer."""
+    return {"success": True, "database": database_status()}
+
+
+@admin_router.get("/projects")
+def admin_projects(limit: int = Query(20, ge=1, le=200)):
     """GET /api/admin/projects?limit=20"""
+    if not database_configured():
+        return _db_error(RuntimeError("database not configured"))
     try:
-        limit = int(request.args.get("limit", 20))
-        conn = get_conn()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute(
-            """
-            SELECT id, company_name, project_name, created_at
-            FROM projects
-            ORDER BY created_at DESC
-            LIMIT %s
-            """,
-            (limit,),
-        )
-        rows = cur.fetchall()
-        cur.close()
-        conn.close()
-
-        return jsonify({
-            "success": True,
-            "projects": [_row_to_dict(r) for r in rows],
-        })
+        projects = list_projects(limit)
+        if projects is None:
+            raise RuntimeError("project query returned no result")
+        return {"success": True, "projects": projects}
     except Exception as exc:  # noqa: BLE001 - converted to structured error
         return _db_error(exc)
 
 
-@admin_bp.route("/projects/<project_id>", methods=["GET"])
-def get_project(project_id: str):
+@admin_router.get("/projects/{project_id}")
+def admin_project(project_id: str):
     """GET /api/admin/projects/<project_id>"""
     try:
-        conn = get_conn()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-
-        cur.execute(
-            """
-            SELECT id, company_name, project_name, created_at
-            FROM projects
-            WHERE id = %s
-            """,
-            (project_id,),
-        )
-        proj = cur.fetchone()
-        if not proj:
-            cur.close()
-            conn.close()
-            return jsonify({"success": False, "error": "Project not found"}), 404
-
-        cur.execute(
-            """
-            SELECT id, section_name, content, extra_json, created_at
-            FROM sections
-            WHERE project_id = %s
-            ORDER BY section_name
-            """,
-            (project_id,),
-        )
-        rows = cur.fetchall()
-        cur.close()
-        conn.close()
-
-        sections_map = {}
-        for row in rows:
-            item = _row_to_dict(row)
-            name = item["section_name"] or "unknown"
-            sections_map[name] = {
-                "id": item["id"],
-                "content": item["content"],
-                "extra": item.get("extra_json"),
-                "created_at": item["created_at"].isoformat()
-                if item.get("created_at") else None,
-            }
-
-        return jsonify({
-            "success": True,
-            "project": _row_to_dict(proj),
-            "sections": sections_map,
-        })
+        record = get_project(project_id)
     except Exception as exc:  # noqa: BLE001 - converted to structured error
         return _db_error(exc)
+    if record is None:
+        if not database_configured():
+            return _db_error(RuntimeError("database not configured"))
+        return _not_found("Project not found")
+    return {
+        "success": True,
+        "project": {
+            "id": record["id"],
+            "company_name": record["company_name"],
+            "project_name": record["project_name"],
+            "created_at": record["created_at"],
+        },
+        "sections": record["sections"],
+    }
 
 
-@admin_bp.route("/overview", methods=["GET"])
-def overview():
+@admin_router.get("/overview")
+def admin_overview():
     """GET /api/admin/overview"""
+    if not database_configured():
+        return _db_error(RuntimeError("database not configured"))
     try:
-        conn = get_conn()
-        cur = conn.cursor()
-
-        cur.execute("SELECT COUNT(*) FROM projects;")
-        total_projects = cur.fetchone()[0]
-
-        cur.execute("SELECT COUNT(*) FROM sections;")
-        total_sections = cur.fetchone()[0]
-
-        cur.execute(
-            """
-            SELECT section_name, COUNT(*)
-            FROM sections
-            GROUP BY section_name
-            ORDER BY section_name;
-            """
-        )
-        rows = cur.fetchall()
-        cur.close()
-        conn.close()
-
-        return jsonify({
-            "success": True,
-            "total_projects": total_projects,
-            "total_sections": total_sections,
-            "sections_by_type": [
-                {"section_name": r[0], "count": r[1]}
-                for r in rows if r[0] is not None
-            ],
-        })
+        stats = overview()
+        if stats is None:
+            raise RuntimeError("overview query returned no result")
+        return {"success": True, **stats}
     except Exception as exc:  # noqa: BLE001 - converted to structured error
         return _db_error(exc)

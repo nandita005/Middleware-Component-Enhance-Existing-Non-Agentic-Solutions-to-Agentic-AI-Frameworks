@@ -177,13 +177,22 @@ def fake_generate_text(prompt, **kwargs):
 
 @pytest.fixture(autouse=True)
 def stub_llm(monkeypatch):
-    """Keep tests free of paid API calls."""
+    """Keep tests free of paid API calls and external services."""
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
     monkeypatch.setenv("LLM_MODEL", "")
     monkeypatch.setenv("OPENROUTER_MODEL", "openrouter/free")
+    monkeypatch.setenv("WEAVIATE_URL", "")
+    monkeypatch.setenv("WEAVIATE_API_KEY", "")
+    monkeypatch.setenv("DATABASE_URL", "")
     monkeypatch.setattr(llm_provider, "generate_text", fake_generate_text)
+
+    from utils import vector_store
+
+    vector_store._reset_status()
+    yield
+    vector_store._reset_status()
 
 
 @pytest.fixture()
@@ -195,9 +204,12 @@ def real_llm(monkeypatch):
 
 @pytest.fixture()
 def client():
+    from fastapi.testclient import TestClient
+
     from app import app
-    app.config["TESTING"] = True
-    return app.test_client()
+
+    with TestClient(app, raise_server_exceptions=False) as test_client:
+        yield test_client
 
 
 @pytest.fixture()

@@ -8,14 +8,16 @@ Provider independent.
 import json
 
 from utils import llm_provider
+from utils.rag import context_block
 
 
-def generate_roadmap(framework, simulation):
+def generate_roadmap(framework, simulation, retrieved_context=""):
     prompt = f"""Create an implementation roadmap for this AI agent system:
 
 Framework: {json.dumps(framework, indent=2, default=str)}
 Scenario estimate: {json.dumps(simulation, indent=2, default=str)}
-
+Retrieved context (may be empty):
+{context_block(retrieved_context)}
 Return ONLY valid JSON (no markdown):
 {{
   "phases": [

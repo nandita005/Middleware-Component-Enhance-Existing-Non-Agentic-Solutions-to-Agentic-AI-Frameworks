@@ -21,17 +21,38 @@ def _python_files():
                 yield os.path.join(root, name)
 
 
+def _agent_files():
+    agents_dir = os.path.join(REPO_ROOT, "agents")
+    for root, dirs, files in os.walk(agents_dir):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        for name in files:
+            if name.endswith(".py"):
+                yield os.path.join(root, name)
+
+
 def test_agents_are_provider_independent():
     forbidden = ("google.generativeai", "genai.", "import genai",
                  "weaviate", "openai", "groq", "cerebras", "ollama")
-    for path in _python_files():
-        if os.path.basename(path) in ("llm_provider.py", "conftest.py"):
-            continue
+    for path in _agent_files():
         source = _read(path).lower()
         for token in forbidden:
             assert token not in source, (
                 f"{path} references provider-specific code '{token}'"
             )
+
+
+def test_agents_accept_retrieved_context():
+    """Every LLM stage must be able to take RAG context."""
+    for path, signature in (
+        ("knowledge_agent.py", "def analyze_content(documents, retrieved_context"),
+        ("pattern_agent.py", "def recognize_patterns(analysis, retrieved_context"),
+        ("mapping_agent.py", "def map_to_framework(patterns, analysis, retrieved_context"),
+        ("simulation_agent.py", "def simulate_agents(framework, document_count, retrieved_context"),
+        ("roadmap_agent.py", "def generate_roadmap(framework, simulation, retrieved_context"),
+        ("llm_report_agent.py", "def generate_final_report(results: dict, retrieved_context"),
+    ):
+        source = _read(os.path.join(REPO_ROOT, "agents", path))
+        assert signature in source, f"{path} does not accept retrieved_context"
 
 
 def test_only_supported_providers_are_advertised():
@@ -49,14 +70,29 @@ def test_no_hardcoded_secret_patterns_in_source():
         assert not pattern.search(source), f"possible API key in {path}"
 
 
-def test_requirements_do_not_include_removed_dependencies():
+def test_requirements_match_runtime_stack():
     requirements = _read(os.path.join(REPO_ROOT, "requirements.txt")).lower()
-    for banned in ("weaviate", "google-generativeai", "openai", "groq",
-                   "cerebras", "mistral"):
-        assert banned not in requirements
-    for required in ("flask", "flask-cors", "pypdf2", "python-dotenv",
-                     "requests"):
-        assert required in requirements
+    for banned in ("flask", "flask-cors", "google-generativeai", "openai",
+                   "groq", "cerebras", "mistral"):
+        assert banned not in requirements, f"{banned} must not be installed"
+    for required in ("fastapi", "uvicorn", "pypdf2", "python-dotenv",
+                     "requests", "weaviate-client", "sqlalchemy", "pydantic",
+                     "python-multipart", "psycopg2-binary", "pytest"):
+        assert required in requirements, f"{required} is required"
+
+
+def test_entry_point_is_fastapi():
+    from app import app
+
+    assert app.__class__.__name__ == "FastAPI"
+    assert app.title.startswith("Agentic Transformation")
+
+
+def test_digital_twin_package_is_complete():
+    for module in ("__init__.py", "models.py", "engine.py", "scenarios.py",
+                   "metrics.py"):
+        path = os.path.join(REPO_ROOT, "digital_twin", module)
+        assert os.path.exists(path), f"digital_twin/{module} is missing"
 
 
 def test_gitignore_blocks_env_file():
@@ -74,7 +110,8 @@ def test_pdf_extraction_from_bytes():
 def test_env_example_documents_required_variables():
     example = _read(os.path.join(REPO_ROOT, ".env.example"))
     for var in ("LLM_PROVIDER=", "LLM_MODEL=", "GEMINI_API_KEY=",
-                "OPENROUTER_API_KEY=", "OPENROUTER_MODEL="):
+                "OPENROUTER_API_KEY=", "OPENROUTER_MODEL=",
+                "WEAVIATE_URL=", "WEAVIATE_API_KEY=", "DATABASE_URL="):
         assert var in example
 
 

@@ -1,0 +1,79 @@
+{
+  "company_name": "Example Co",
+  "project_name": "Customer Support Ticket Triage",
+  "documents": [
+    {
+      "name": "customer-support-sop.txt",
+      "content": "Customer Support Ticket Processing SOP.\n\nTickets arrive by email and are read manually by a support analyst. Each ticket is copied into the CRM by hand, tagged with a category, and routed to the right queue. Priority is decided by the analyst using a written severity guide. Escalations are sent to a team lead who reviews the ticket and replies to the customer. Repeat contacts are searched manually in the CRM before a reply is written. Roughly 3 hours per day are spent on copy/paste work and escalations take two days on average."
+    },
+    {
+      "name": "escalation-rules.txt",
+      "content": "Escalation rules: severity 1 tickets must be acknowledged within 1 hour. Severity 2 within 4 hours. Refund requests above 200 currency units require team lead approval. Password resets are answered from a standard template."
+    }
+  ],
+  "analysis": {
+    "processes": [
+      {"name": "Ticket intake", "description": "Read inbound email tickets", "manual_effort": "high"},
+      {"name": "CRM data entry", "description": "Copy ticket fields into the CRM", "manual_effort": "high"},
+      {"name": "Priority assignment", "description": "Apply the written severity guide", "manual_effort": "medium"},
+      {"name": "Escalation review", "description": "Team lead reviews escalated tickets", "manual_effort": "medium"}
+    ],
+    "inefficiencies": [
+      {"issue": "Manual copy/paste into CRM", "impact": "Slow first response", "frequency": "daily"},
+      {"issue": "Manual duplicate search", "impact": "Repeated answers", "frequency": "daily"}
+    ],
+    "bottlenecks": [
+      {"location": "Escalation review", "cause": "Serial team lead approval", "delay_time": "2 days"}
+    ],
+    "automation_opportunities": [
+      {"task": "Ticket intake", "automation_potential": "high", "complexity": "easy"},
+      {"task": "CRM data entry", "automation_potential": "high", "complexity": "medium"}
+    ],
+    "decision_patterns": [
+      {"decision_type": "Priority assignment", "current_method": "Manual severity guide", "rules": "Severity table"},
+      {"decision_type": "Refund approval", "current_method": "Team lead review", "rules": "Amount threshold"}
+    ]
+  },
+  "framework": {
+    "agents": [
+      {
+        "name": "Intake Agent",
+        "role": "Reads inbound tickets",
+        "icon": "📥",
+        "description": "Classifies incoming tickets and creates the CRM record",
+        "responsibilities": ["Classify ticket", "Create CRM record"],
+        "tools": ["Inbox connector", "CRM API"],
+        "goal": "Remove manual copy/paste",
+        "triggers": ["New ticket email"]
+      },
+      {
+        "name": "Escalation Agent",
+        "role": "Routes escalations",
+        "icon": "✅",
+        "description": "Applies escalation rules and escalates exceptions",
+        "responsibilities": ["Apply severity rules", "Route exceptions"],
+        "tools": ["Rules service"],
+        "goal": "Auto-route routine escalations",
+        "triggers": ["Ticket classified"]
+      }
+    ],
+    "tools_required": [
+      {"tool": "Inbox connector", "purpose": "Read inbound tickets"},
+      {"tool": "CRM API", "purpose": "Create and update tickets"}
+    ],
+    "workflow_relationships": [
+      {"from": "Intake Agent", "to": "Escalation Agent", "interaction": "Classified ticket payload"}
+    ],
+    "collaboration_model": {
+      "workflow": "Intake -> Escalation -> CRM",
+      "communication_pattern": "Sequential handoff with escalation",
+      "handoff_points": ["Classified ticket", "Exception queue"]
+    },
+    "automation_opportunities": [
+      {"task": "Ticket intake", "approach": "Intake Agent classification", "human_in_the_loop": false},
+      {"task": "Refund approval", "approach": "Rules with team lead approval", "human_in_the_loop": true}
+    ],
+    "human_oversight": ["Review exception queue", "Audit refund approvals weekly"],
+    "implementation_requirements": ["CRM sandbox access", "Escalation rule ownership"]
+  }
+}
